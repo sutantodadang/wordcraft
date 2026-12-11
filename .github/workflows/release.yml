@@ -6,7 +6,7 @@ on:
   schedule:
     - cron: "0 3 * * *"
   push:
-    branches: [release]
+    branches: [main, release]
   workflow_dispatch:
     inputs:
       version:
@@ -22,14 +22,70 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  android:
+    name: Android APK (${{ matrix.abi }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            target: aarch64-linux-android
+            output-dir: build
+          - abi: x86_64
+            target: x86_64-linux-android
+            output-dir: build/x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+        with:
+          gradle-version: '8.13'
+          cache-read-only: true
+      - uses: step-security/dtolnay-rust-toolchain@8dd607977d06adf4ed49b190381e74c17a9dd25f # v1.0.0
+        with:
+          toolchain: '1.97.1'
+          targets: ${{ matrix.target }}
+      - name: Install Android SDK dependencies
+        shell: bash
+        run: |
+          sdkmanager --install 'platforms;android-36' 'build-tools;35.0.0' 'ndk;28.2.13676358'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+      - name: Build and verify the APK
+        env:
+          ABI: ${{ matrix.abi }}
+          OUTPUT_DIR: ${{ matrix.output-dir }}
+        shell: bash
+        run: |
+          gradle -p apps/wordcraft-android "-PwordcraftAbi=$ABI" -PwordcraftTestSigning=true assembleRelease
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk="apps/wordcraft-android/$OUTPUT_DIR/outputs/apk/release/wordcraft-android-release.apk"
+          "$tools/apksigner" verify "$apk"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt" dump badging "$apk" | grep -E "^native-code: '$ABI'[[:space:]]*$"
+          mkdir -p dist/android
+          cp "$apk" "dist/android/WordCraft-$ABI-release-test-signed.apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: WordCraft-Android-${{ matrix.abi }}
+          path: dist/android/*.apk
+          if-no-files-found: error
+          compression-level: 0
   # Regenerates contributors/contributors.json for the release commit; every build bundles it.
   credits:
+    if: github.ref == 'refs/heads/release' || github.event_name == 'schedule'
     permissions:
       contents: read
       pull-requests: read
     uses: storytold/craft-common-actions/.github/workflows/refresh-contributors.yml@main
   release:
-    needs: credits
+    needs: [credits, android]
     # Only this job publishes the GitHub release, so only it gets write access.
     permissions:
       contents: write
