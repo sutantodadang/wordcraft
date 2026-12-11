@@ -256,9 +256,9 @@ impl WordApp {
         match picked {
             Picked::Cancelled => Some(self.finish_pick(d.after, None)),
             Picked::Unavailable(cause) => {
-                #[cfg(not(target_arch = "wasm32"))]
+                #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
                 self.status(craft::dialogs::ui::UnavailableWords::default().sentence(&cause));
-                #[cfg(target_arch = "wasm32")]
+                #[cfg(any(target_arch = "wasm32", target_os = "android"))]
                 self.status(format!("No file dialog can open: {cause}"));
                 Some(self.finish_pick(d.after, None))
             }
@@ -603,6 +603,15 @@ impl WordApp {
 
     /// Ask where to save, save there, then do `after`.
     pub(crate) fn save_as(&mut self, after: AfterSave) -> Asked {
+        if self.services.host_document_path.is_some() {
+            return match self.execute("file.saveAs", json!({"enableAutoSave": matches!(after, AfterSave::AutoSave)})) {
+                Ok(_) => Asked::Pending,
+                Err(error) => {
+                    self.fail_save_as(&error);
+                    Asked::Done(Err(error))
+                }
+            };
+        }
         let name = self.default_save_name();
         let mut req = PickRequest::save("document").file_name(name.clone()).save_as(true);
         req.filters = crate::save_types::save_filters(&name);

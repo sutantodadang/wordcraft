@@ -12,6 +12,8 @@ Third-party material
 This product bundles third-party material under its own licenses, listed below. The per-file
 list (author, source, license) is in ATTRIBUTION.md.
 
+- Android APK: AndroidX GameActivity and AndroidX AppCompat, from the Android Open Source Project, are licensed under Apache-2.0. The Rust android-activity and JNI crates are licensed under MIT OR Apache-2.0. See LICENSE-APACHE and the upstream licenses linked from ATTRIBUTION.md.
+
 - Source Sans 3 and Source Serif 4 (assets/fonts/Source*) — SIL Open Font License 1.1. See assets/fonts/OFL-SourceSans3.txt, OFL-SourceSerif4.txt.
 - Inter (assets/fonts/Inter-*.ttf) — SIL Open Font License 1.1. See assets/fonts/OFL-Inter.txt.
 - JetBrains Mono (assets/fonts/JetBrainsMono-*.ttf) — SIL Open Font License 1.1. See assets/fonts/OFL-JetBrainsMono.txt.

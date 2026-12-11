@@ -444,7 +444,15 @@ impl WordApp {
                     && let Some(path) = picked.first_path()
                 {
                     if save.document == current {
-                        self.session.path = Some(path);
+                        self.session.path = Some(path.clone());
+                        if self.services.host_document_path.is_some() {
+                            self.autosave_path = Some(path);
+                            if save.enable_autosave {
+                                self.autosave_choice = Some(true);
+                                self.autosave = true;
+                                self.session.autosave = true;
+                            }
+                        }
                     } else {
                         let _ = self.session.with_document(save.document, |s| s.path = Some(path));
                     }
@@ -459,7 +467,18 @@ impl WordApp {
                 let _ = self.session.with_document(save.document, |s| s.dirty = true);
             }
             if let Picked::Failed(error) = &picked {
-                let msg = i18n::fmt(tl!("Couldn't download {name}: {error}"), &[("name", &save.name), ("error", error)]);
+                if save.automatic && save.document == current {
+                    self.autosave_choice = Some(false);
+                    self.session.autosave = false;
+                }
+                let label = if save.automatic {
+                    tl!("AutoSave failed for {name}: {error}")
+                } else if self.services.host_document_path.is_some() {
+                    tl!("Couldn't save {name}: {error}")
+                } else {
+                    tl!("Couldn't download {name}: {error}")
+                };
+                let msg = i18n::fmt(label, &[("name", &save.name), ("error", error)]);
                 log::error!("the save picker couldn't save {}: {error}", save.name);
                 self.status(msg);
             }
@@ -724,7 +743,7 @@ impl WordApp {
     /// must keep everything, and AutoSave never writes in the browser
     /// (a page can't write to the user's files; saving there is a download, #176).
     pub fn autosave_block(&self) -> Option<AutoSaveBlock> {
-        if self.browser_saves() {
+        if self.browser_saves() && self.services.host_document_path.is_none() {
             return Some(AutoSaveBlock::Browser);
         }
         let Some(path) = &self.session.path else { return Some(AutoSaveBlock::Unsaved) };
@@ -776,6 +795,17 @@ impl WordApp {
     /// failure, and the user decides by saving (or reopening the file).
     pub(crate) fn autosave_tick(&mut self, now: f64) {
         if self.autosaves() && self.session.dirty && now - self.last_autosave > 2500.0 && self.canvas.glide.since_restart_ms(now) > 1500.0 {
+            if self.services.host_document_path.is_some() {
+                if !self.save_unconfirmed() {
+                    self.last_autosave = now;
+                    if let Err(error) = self.execute("file.save", json!({"ifUnchanged": true})) {
+                        self.autosave_choice = Some(false);
+                        self.session.autosave = false;
+                        self.status(i18n::fmt(tl!("AutoSave failed: {error}. Save the document to turn AutoSave back on."), &[("error", &error)]));
+                    }
+                }
+                return;
+            }
             self.last_autosave = now;
             if let Err(e) = self.session.run("file.save", &json!({"ifUnchanged": true})) {
                 log::warn!("AutoSave failed: {e}");

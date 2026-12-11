@@ -6,6 +6,8 @@ Every non-code asset in this repository (fonts, icons, images, example documents
 
 The UI icons are SVG files in `crates/ui-egui/icons/`, one row each below. Generated-in-code art is original and has no file to list: the sample documents and templates (`crates/engine/src/sample.rs`), the table and style previews, and theme colours (`crates/engine/src/cmd/design.rs`).
 
+The Android APK uses [AndroidX GameActivity](https://developer.android.com/jetpack/androidx/releases/games) and [AppCompat](https://developer.android.com/jetpack/androidx/releases/appcompat), both under Apache-2.0. Its Rust activity and Java bridge use [android-activity](https://crates.io/crates/android-activity/0.6.1) and [JNI](https://crates.io/crates/jni/0.22.4), both under MIT OR Apache-2.0. See `NOTICE`.
+
 | Asset | Author | Source | Licence | Notes |
 |---|---|---|---|---|
 | `egui` dependency: `epaint_default_fonts/fonts/egui-icons.ttf` | John Slegers (emoji-icon-font) | https://github.com/storytold/egui/blob/173cc7375d35dc5fbc5b5d0994fdf787f547c5d1/crates/epaint_default_fonts/fonts/egui-icons.txt; original https://github.com/jslegers/emoji-icon-font | MIT (full copyright and permission text in NOTICE) | Small egui special-icon subset; embedded by default_fonts, retained in FontDefinitions::default() |
@@ -17,6 +19,7 @@ The UI icons are SVG files in `crates/ui-egui/icons/`, one row each below. Gener
 | `assets/app-icon/wordcraft.icns` | WordCraft contributors | original artwork drawn in SVG (`assets/app-icon/wordcraft.svg`), rendered by `packaging/icons.sh` | MIT OR Apache-2.0 | Placeholder app icon until the WordCraft mascot drawing lands |
 | `assets/app-icon/wordcraft.ico` | WordCraft contributors | original artwork drawn in SVG (`assets/app-icon/wordcraft.svg`), rendered by `packaging/icons.sh` | MIT OR Apache-2.0 | Placeholder app icon until the WordCraft mascot drawing lands |
 | `assets/app-icon/wordcraft.svg` | WordCraft contributors | original artwork drawn in SVG (`assets/app-icon/wordcraft.svg`), rendered by `packaging/icons.sh` | MIT OR Apache-2.0 | Placeholder app icon until the WordCraft mascot drawing lands |
+| `apps/wordcraft-android/src/main/res/drawable/wordcraft_launcher.xml` | WordCraft contributors | adapted from `assets/app-icon/wordcraft.svg` | MIT OR Apache-2.0 | Android adaptive launcher icon artwork |
 | `assets/app-icon/hicolor/16x16/apps/ai.storyteller.wordcraft.png` | WordCraft contributors | original artwork drawn in SVG (`assets/app-icon/wordcraft.svg`), rendered by `packaging/icons.sh` | MIT OR Apache-2.0 | Placeholder app icon until the WordCraft mascot drawing lands |
 | `assets/app-icon/hicolor/64x64/apps/ai.storyteller.wordcraft.png` | WordCraft contributors | original artwork drawn in SVG (`assets/app-icon/wordcraft.svg`), rendered by `packaging/icons.sh` | MIT OR Apache-2.0 | Placeholder app icon until the WordCraft mascot drawing lands |
 | `assets/app-icon/hicolor/32x32/apps/ai.storyteller.wordcraft.png` | WordCraft contributors | original artwork drawn in SVG (`assets/app-icon/wordcraft.svg`), rendered by `packaging/icons.sh` | MIT OR Apache-2.0 | Placeholder app icon until the WordCraft mascot drawing lands |

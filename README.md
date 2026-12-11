@@ -212,6 +212,8 @@ same way. The engine takes `strict: true` on `file.save`, `file.saveAs`, `file.e
 
 Web: `cd apps/wordcraft-web && trunk serve`, then open <http://127.0.0.1:8771/?sample>.
 
+For Android tablets, see [how to build and install the native ARM64 debug APK](apps/wordcraft-android/README.md).
+
 ## For agents: CLI and MCP
 
 WordCraft was designed to be driven by people *and* by AI agents.
@@ -265,7 +267,7 @@ covers every target starting with it (`wordcraft*=debug`). The logger is
 | L4 | `wordcraft-engine` | session, undo, 422 commands, document feature catalog |
 | L5 | `wordcraft-mcp` | MCP server |
 | L6 | `wordcraft-ui-egui` | the word processor front end (swappable) |
-| apps | `wordcraft`, `wordcraft-cli`, `wordcraft-web` | desktop, command line, browser |
+| apps | `wordcraft`, `wordcraft-cli`, `wordcraft-web`, `wordcraft-android` | desktop, command line, browser, Android tablet |
 
 `cargo xtask ci` runs formatting, clippy, ~800 tests, the asset-attribution check, the layering
 check and the wasm build. Contributor and agent instructions: [AGENTS.md](AGENTS.md).

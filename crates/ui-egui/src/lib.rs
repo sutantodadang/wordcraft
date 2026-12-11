@@ -7,7 +7,7 @@
 
 /// WordCraft as craft-update knows it, with its 128 px icon and accent colour: the update
 /// prompt shows both, and an AppImage's menu entry gets the icon.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
 pub const UPDATE_APP: craft::update::app::App = craft::update::app::App {
     icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.wordcraft.png")),
     accent: Some([0x3f, 0x5f, 0xe0]),
@@ -137,6 +137,10 @@ struct SaveInFlight {
     document: u64,
     /// Whether it marked the document saved (a Save in a format that keeps everything).
     marked_saved: bool,
+    /// AutoSave initiated this write, so a failure turns it off.
+    automatic: bool,
+    /// The user clicked AutoSave on a document that needed a destination.
+    enable_autosave: bool,
     /// The session revision when the save started: a later edit isn't in that save.
     rev: u64,
     /// Puts back what a Save stamped (zoom, author, dates, revision) and the dirty flag, when the
@@ -453,7 +457,7 @@ pub struct WordApp {
     /// Focus (#1678): the ribbon is dropped down from the Focus bar, over the page. The shell
     /// owns the flag while it draws; the app reads it back after each pass.
     pub(crate) ribbon_dropped: bool,
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
     pub(crate) updates_rt: updates_ui::Runtime,
     /// The documents (by id) the missing-fonts download box has been considered for
     /// ([`font_download::tick`]), in every window.

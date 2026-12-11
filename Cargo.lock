@@ -207,6 +207,7 @@ dependencies = [
  "ndk-context",
  "ndk-sys",
  "num_enum",
+ "simd_cesu8",
  "thiserror 2.0.21",
 ]
 
@@ -2923,6 +2924,7 @@ dependencies = [
  "egui-wgpu",
  "egui-winit",
  "egui_glow",
+ "glow",
  "glutin",
  "glutin-winit",
  "image",
@@ -8676,6 +8678,19 @@ dependencies = [
  "wordcraft-ui-egui",
  "x11-dl",
  "xkbcommon-dl",
+]
+
+[[package]]
+name = "wordcraft-android"
+version = "0.21.0"
+dependencies = [
+ "craft",
+ "eframe",
+ "egui",
+ "jni",
+ "winit",
+ "wordcraft-engine",
+ "wordcraft-ui-egui",
 ]
 
 [[package]]

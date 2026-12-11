@@ -1,0 +1,97 @@
+plugins {
+    id 'com.android.application' version '8.13.2'
+}
+
+def rustTargets = ['arm64-v8a': 'aarch64-linux-android', 'x86_64': 'x86_64-linux-android']
+def abi = providers.gradleProperty('wordcraftAbi').getOrElse('arm64-v8a')
+def rustTarget = rustTargets[abi]
+if (rustTarget == null) {
+    throw new GradleException("Unsupported WordCraft ABI: ${abi}. Choose arm64-v8a or x86_64.")
+}
+if (abi != 'arm64-v8a') {
+    layout.buildDirectory.set(layout.projectDirectory.dir("build/${abi}"))
+}
+
+android {
+    namespace 'ai.storyteller.wordcraft'
+    compileSdk 36
+    buildToolsVersion '35.0.0'
+    ndkVersion '28.2.13676358'
+    defaultConfig {
+        applicationId 'ai.storyteller.wordcraft'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.21.0'
+        ndk { abiFilters abi }
+    }
+    sourceSets.debug.jniLibs.srcDir(layout.buildDirectory.dir('rust/debug'))
+    sourceSets.release.jniLibs.srcDir(layout.buildDirectory.dir('rust/release'))
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (providers.gradleProperty('wordcraftTestSigning').getOrElse('false') == 'true') {
+                signingConfig signingConfigs.debug
+            }
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Must match android-activity 0.6.1, which builds GameActivity's native half.
+    implementation 'androidx.games:games-activity:4.4.0'
+    // GameActivity extends AppCompatActivity, but its published POM has no dependencies.
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+    // Keep AndroidX's Kotlin runtime modules aligned. Kotlin 1.8 merged the JDK 7/8 classes into stdlib.
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+}
+
+def workspace = layout.projectDirectory.dir('../..')
+def rustOutput = providers.environmentVariable('CARGO_TARGET_DIR')
+    .map { workspace.dir(it) }
+    .orElse(layout.buildDirectory.dir('rust-target'))
+[debug: [], release: ['--release']].each { profile, profileArgs ->
+    def cargoBuild = tasks.register("buildRust${profile.capitalize()}", Exec) {
+        workingDir workspace.asFile
+        def cargoArgs = ['cargo']
+        if (abi == 'arm64-v8a') {
+            // With jni 0.22.4, optimized ARM64 calls can report pending exceptions where
+            // Android has none. Keep the JNI callers unoptimized and leave ABI checks on.
+            ['jni', 'android-activity', 'wordcraft-android'].each { name ->
+                def cargoProfile = profile == 'debug' ? 'dev' : profile
+                cargoArgs.addAll(['--config', "profile.${cargoProfile}.package.${name}.opt-level=0"])
+            }
+        }
+        commandLine cargoArgs + ['build', '--locked', '-p', 'wordcraft-android', '--lib', '--target', rustTarget] + profileArgs
+
+        doFirst {
+            def ndk = providers.environmentVariable('ANDROID_NDK_HOME').orNull
+            def ndkDir = ndk == null ? androidComponents.sdkComponents.ndkDirectory.get().asFile : file(ndk)
+            def prebuilt = new File(ndkDir, 'toolchains/llvm/prebuilt').listFiles()?.find { it.isDirectory() }
+            if (prebuilt == null) {
+                throw new GradleException("No NDK LLVM toolchain found in ${ndkDir}")
+            }
+            def windows = System.getProperty('os.name').startsWith('Windows')
+            def cc = new File(prebuilt, "bin/${rustTarget}26-clang${windows ? '.cmd' : ''}")
+            def cxx = new File(prebuilt, "bin/${rustTarget}26-clang++${windows ? '.cmd' : ''}")
+            def targetEnvName = rustTarget.replace('-', '_')
+            environment 'CARGO_TARGET_DIR', rustOutput.get().asFile.absolutePath
+            environment "CARGO_TARGET_${targetEnvName.toUpperCase(Locale.ROOT)}_LINKER", cc.absolutePath
+            environment "CC_${targetEnvName}", cc.absolutePath
+            environment "CXX_${targetEnvName}", cxx.absolutePath
+        }
+    }
+
+    def stageRust = tasks.register("stageRust${profile.capitalize()}", Sync) {
+        dependsOn cargoBuild
+        from(rustOutput.map { it.file("${rustTarget}/${profile}/libwordcraft_android.so") })
+        into layout.buildDirectory.dir("rust/${profile}/${abi}")
+    }
+
+    tasks.matching { it.name == "merge${profile.capitalize()}JniLibFolders" }.configureEach { dependsOn stageRust }
+}

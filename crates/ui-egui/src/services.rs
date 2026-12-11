@@ -2,6 +2,8 @@
 /// reach the app through the framework's host, not through here.
 #[derive(Default)]
 pub struct Services {
+    /// Identifies writable document handles returned by a byte-based file picker.
+    pub host_document_path: Option<fn(&std::path::Path) -> bool>,
     /// Printing: the print job layer over the host's jobs (desktop printers, the browser's print
     /// dialog on the web).
     pub print: Option<craft::print::spool::Spool>,

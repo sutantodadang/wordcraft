@@ -2685,6 +2685,39 @@ fn host_open(a: &mut WordApp, name: &str) {
     assert!(a.session.dirty);
 }
 
+#[test]
+fn host_autosave_uses_the_selected_destination_and_stops_on_write_failure() {
+    let files = Arc::new(ScriptedFiles::new().in_browser());
+    let mut app = app_with_files(files.clone());
+    app.services.host_document_path = Some(|path| path.starts_with("android-documents"));
+    app.run("text.insert", json!({"text": "Document draft"})).unwrap();
+
+    let destination = std::path::PathBuf::from("android-documents/1/picked.docx");
+    files.queue(Picked::Saved { path: destination.clone(), file_type: None });
+    assert!(matches!(app.save_as(crate::file_dialogs::AfterSave::AutoSave), crate::file_dialogs::Asked::Pending));
+    assert!(!app.autosaves(), "the picker must confirm the destination");
+    app.settle_saves();
+    assert!(app.autosaves());
+    let original = files.file(&destination).unwrap();
+
+    app.run("text.insert", json!({"text": " AutoSaved edit"})).unwrap();
+    files.queue(Picked::Saved { path: destination.clone(), file_type: None });
+    app.autosave_tick(f64::MAX / 2.0);
+    app.settle_saves();
+    assert_ne!(files.file(&destination).unwrap(), original);
+    assert!(!app.session.dirty);
+    let request = files.requests().pop().unwrap();
+    assert_eq!(request.file_name.as_deref().map(std::path::Path::new), Some(destination.as_path()));
+    assert!(!request.save_as);
+
+    app.run("text.insert", json!({"text": " Still unsaved"})).unwrap();
+    files.queue(Picked::Failed("the document was changed outside the app".into()));
+    app.autosave_tick(f64::MAX);
+    app.settle_saves();
+    assert!(app.session.dirty);
+    assert!(!app.autosaves());
+}
+
 /// Save hands the opened file back under its own name and format; Save As says so and
 /// becomes the file the next Save writes.
 #[test]

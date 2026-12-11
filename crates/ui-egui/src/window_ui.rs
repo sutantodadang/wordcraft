@@ -162,7 +162,8 @@ impl WordApp {
             font_generation: _,
             #[cfg(test)]
                 font_catalog: _,
-            updates_rt: _,
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+                updates_rt: _,
             font_notice_seen: _,
             font_notices: _,
             packs_rt: _,

@@ -277,6 +277,11 @@ impl WordApp {
         }
         // Web: saving and exporting become downloads.
         if self.browser_saves() && matches!(id, "file.save" | "file.saveAs" | "file.exportPdf" | "file.exportPng") {
+            let hosted = self.services.host_document_path.is_some();
+            if hosted && self.save_unconfirmed() {
+                return Err(tl!("Wait for the current save to finish.").to_string());
+            }
+            let automatic = hosted && id == "file.save" && params.get("ifUnchanged").and_then(Value::as_bool) == Some(true);
             let name = params.get("path").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| self.web_save_name(id));
             // Inspect only the suffix bytes: no full-name allocation or UTF-8 slicing.
             let has_pdf_suffix = name.as_bytes().last_chunk::<4>().is_some_and(|suffix| suffix.eq_ignore_ascii_case(b".pdf"));
@@ -358,8 +363,14 @@ impl WordApp {
             let opened_name = self.session.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string());
             let new_file = id == "file.saveAs" || opened_name.as_deref() != Some(name.as_str());
             let len = bytes.len();
-            // PLAN: assumed `self.host.files()` is the app's `craft::host::Files`.
-            let request = PickRequest::save("document").file_name(name.clone()).save_as(marked_saved && new_file);
+            let existing =
+                hosted && marked_saved && !new_file && params.get("path").is_none() && (self.saved_here() || self.read_from == self.session.path);
+            let mut request = PickRequest::save("document").file_name(name.clone()).save_as(marked_saved && new_file);
+            if existing {
+                request = request.file_name(self.session.path.as_ref().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default());
+            } else if hosted {
+                request = request.save_as(true);
+            }
             let ticket = self.host.files().save(request, bytes);
             if marked_saved {
                 self.session.dirty = false;
@@ -370,7 +381,17 @@ impl WordApp {
             let document = self.session.document_id();
             let rev = self.session.rev();
             let pending = ticket.0;
-            self.saves_in_flight.push(SaveInFlight { ticket, name: name.clone(), document, marked_saved, rev, undo_stamp });
+            let enable_autosave = hosted && id == "file.saveAs" && params.get("enableAutoSave").and_then(Value::as_bool) == Some(true);
+            self.saves_in_flight.push(SaveInFlight {
+                ticket,
+                name: name.clone(),
+                document,
+                marked_saved,
+                automatic,
+                enable_autosave,
+                rev,
+                undo_stamp,
+            });
             return Ok(json!({"downloaded": name, "bytes": len, "pendingSave": pending}));
         }
         let document = self.session.document_id();
@@ -540,7 +561,8 @@ impl WordApp {
         // `file.open` without a path only asks for the picker, and `data` that isn't a string is
         // ignored (the file is read from disk).
         if id == "file.open" && params.get("path").and_then(Value::as_str).is_some() && v.get("alreadyOpen").and_then(Value::as_bool) == Some(false) {
-            self.read_from = if params.get("data").and_then(Value::as_str).is_some() { None } else { self.session.path.clone() };
+            let from_host = self.session.path.as_deref().zip(self.services.host_document_path).is_some_and(|(path, is_handle)| is_handle(path));
+            self.read_from = if params.get("data").and_then(Value::as_str).is_some() && !from_host { None } else { self.session.path.clone() };
         }
     }
 

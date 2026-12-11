@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">WordCraft</string>
+    <string name="startup_error">WordCraft could not start</string>
+    <style name="WordCraftTheme" parent="Theme.AppCompat.Light.NoActionBar" />
+</resources>

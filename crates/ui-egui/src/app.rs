@@ -117,6 +117,7 @@ impl WordApp {
             printing: Default::default(),
             print_feedback_seen: None,
             print_gen: 0,
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
             updates_rt: updates_ui::Runtime::default(),
             font_notice_seen: Vec::new(),
             font_notices: false,
