@@ -36,4 +36,4 @@ The ARM64 Gradle build disables optimization for the JNI bridge crates and the A
 
 ## Release CI
 
-The **Release** workflow builds optimized Android APKs for ARM64 and x86-64 on `main` and `release`. Download the appropriate `WordCraft-Android-*` artifact from the workflow run. CI uses a test signing key, so installing an APK signed by a different run may require uninstalling the old copy. Save your documents before replacing an installation.
+The **Release** workflow builds Android release APKs for ARM64 and x86-64 on `main` and `release`. Both use R8. The ARM64 APK packages Rust's workspace dev profile to avoid a native stack overflow reproduced with the Rust release profile on an Android 16 tablet emulator. Download the appropriate `WordCraft-Android-*` artifact from the workflow run. CI uses a test signing key, so installing an APK signed by a different run may require uninstalling the old copy. Save your documents before replacing an installation.

@@ -55,19 +55,20 @@ def workspace = layout.projectDirectory.dir('../..')
 def rustOutput = providers.environmentVariable('CARGO_TARGET_DIR')
     .map { workspace.dir(it) }
     .orElse(layout.buildDirectory.dir('rust-target'))
-[debug: [], release: ['--release']].each { profile, profileArgs ->
-    def cargoBuild = tasks.register("buildRust${profile.capitalize()}", Exec) {
+// The optimized Rust release profile exhausts GameActivity's native stack on
+// ARM64 in the Android 16 emulator. Package the tested dev profile there.
+[debug: 'dev', release: abi == 'arm64-v8a' ? 'dev' : 'release'].each { variant, rustProfile ->
+    def cargoBuild = tasks.register("buildRust${variant.capitalize()}", Exec) {
         workingDir workspace.asFile
         def cargoArgs = ['cargo']
         if (abi == 'arm64-v8a') {
             // With jni 0.22.4, optimized ARM64 calls can report pending exceptions where
             // Android has none. Keep the JNI callers unoptimized and leave ABI checks on.
             ['jni', 'android-activity', 'wordcraft-android'].each { name ->
-                def cargoProfile = profile == 'debug' ? 'dev' : profile
-                cargoArgs.addAll(['--config', "profile.${cargoProfile}.package.${name}.opt-level=0"])
+                cargoArgs.addAll(['--config', "profile.${rustProfile}.package.${name}.opt-level=0"])
             }
         }
-        commandLine cargoArgs + ['build', '--locked', '-p', 'wordcraft-android', '--lib', '--target', rustTarget] + profileArgs
+        commandLine cargoArgs + ['build', '--locked', '-p', 'wordcraft-android', '--lib', '--target', rustTarget, '--profile', rustProfile]
 
         doFirst {
             def ndk = providers.environmentVariable('ANDROID_NDK_HOME').orNull
@@ -89,11 +90,12 @@ def rustOutput = providers.environmentVariable('CARGO_TARGET_DIR')
         }
     }
 
-    def stageRust = tasks.register("stageRust${profile.capitalize()}", Sync) {
+    def rustProfileOutput = rustProfile == 'dev' ? 'debug' : rustProfile
+    def stageRust = tasks.register("stageRust${variant.capitalize()}", Sync) {
         dependsOn cargoBuild
-        from(rustOutput.map { it.file("${rustTarget}/${profile}/libwordcraft_android.so") })
-        into layout.buildDirectory.dir("rust/${profile}/${abi}")
+        from(rustOutput.map { it.file("${rustTarget}/${rustProfileOutput}/libwordcraft_android.so") })
+        into layout.buildDirectory.dir("rust/${variant}/${abi}")
     }
 
-    tasks.matching { it.name == "merge${profile.capitalize()}JniLibFolders" }.configureEach { dependsOn stageRust }
+    tasks.matching { it.name == "merge${variant.capitalize()}JniLibFolders" }.configureEach { dependsOn stageRust }
 }
