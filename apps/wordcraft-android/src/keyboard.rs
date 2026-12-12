@@ -72,8 +72,9 @@ impl Keyboard {
     fn input(&mut self, raw: &mut RawInput) {
         let Some(events) = self.events.upgrade() else { return };
         let signals = std::mem::take(&mut *lock(&events.queue));
-        if self.current.is_none() || !raw.focused {
-            return;
+        let accepts_text = self.current.is_some() && raw.focused;
+        if accepts_text && !self.reset_pending {
+            self.acknowledge_reset(raw);
         }
         for (context, signal) in signals {
             if context != self.context {
@@ -81,16 +82,23 @@ impl Keyboard {
             }
             match signal {
                 Signal::Reset => {
+                    // The Android picker can cover the window while the reset completes.
                     self.reset_pending = false;
-                    if let Some(id) = self.reset_request.take() {
-                        raw.events.push(Event::ImeResetCompleted { request_id: id });
+                    if accepts_text {
+                        self.acknowledge_reset(raw);
                     }
                 }
-                Signal::Text { text, compose_start, compose_end } if !self.reset_pending => {
+                Signal::Text { text, compose_start, compose_end } if accepts_text && !self.reset_pending => {
                     self.text(&text, compose_start, compose_end, &mut raw.events);
                 }
                 Signal::Text { .. } => {}
             }
+        }
+    }
+
+    fn acknowledge_reset(&mut self, raw: &mut RawInput) {
+        if let Some(id) = self.reset_request.take() {
+            raw.events.push(Event::ImeResetCompleted { request_id: id });
         }
     }
 
