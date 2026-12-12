@@ -79,11 +79,13 @@ def rustOutput = providers.environmentVariable('CARGO_TARGET_DIR')
             def windows = System.getProperty('os.name').startsWith('Windows')
             def cc = new File(prebuilt, "bin/${rustTarget}26-clang${windows ? '.cmd' : ''}")
             def cxx = new File(prebuilt, "bin/${rustTarget}26-clang++${windows ? '.cmd' : ''}")
+            def ar = new File(prebuilt, "bin/llvm-ar${windows ? '.exe' : ''}")
             def targetEnvName = rustTarget.replace('-', '_')
             environment 'CARGO_TARGET_DIR', rustOutput.get().asFile.absolutePath
             environment "CARGO_TARGET_${targetEnvName.toUpperCase(Locale.ROOT)}_LINKER", cc.absolutePath
             environment "CC_${targetEnvName}", cc.absolutePath
             environment "CXX_${targetEnvName}", cxx.absolutePath
+            environment "AR_${targetEnvName}", ar.absolutePath
         }
     }
 
