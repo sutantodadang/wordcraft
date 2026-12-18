@@ -8,6 +8,7 @@ import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.webkit.MimeTypeMap;
 import android.widget.Toast;
+import androidx.core.content.IntentCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -15,6 +16,7 @@ import androidx.core.view.WindowInsetsCompat;
 import com.google.androidgamesdk.GameActivity;
 import com.google.androidgamesdk.gametextinput.State;
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -32,8 +34,10 @@ public final class WordCraftActivity extends GameActivity {
     private static final int SAVED = 2;
     private static final int FAILED = 3;
     private final ExecutorService documentWorker = Executors.newSingleThreadExecutor();
+    private final ArrayDeque<Intent> opensBeforeEditor = new ArrayDeque<>();
     private AndroidDocuments documents;
     private Pick pending;
+    private boolean editorReady;
     private long keyboardContext;
     private String keyboardPrefix = "";
     private boolean settingKeyboardState;
@@ -56,6 +60,7 @@ public final class WordCraftActivity extends GameActivity {
     private native void attach();
     private native void detach();
     private native void documentResult(long id, int status, String text, byte[] contents);
+    private native void openExternalDocument(String name, byte[] contents);
     private native void keyboardReset(long context);
     private native void keyboardText(long context, String text, int composingStart, int composingEnd);
 
@@ -79,6 +84,67 @@ public final class WordCraftActivity extends GameActivity {
         info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
         info.imeOptions = EditorInfo.IME_ACTION_NONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI;
         setImeEditorInfo(info);
+        receiveDocument(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        receiveDocument(intent);
+    }
+
+    // Called once Rust has installed the editor's file intake.
+    public void startExternalOpens() {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+            editorReady = true;
+            while (!opensBeforeEditor.isEmpty()) {
+                receiveDocument(opensBeforeEditor.removeFirst());
+            }
+        });
+    }
+
+    private void receiveDocument(Intent intent) {
+        String action = intent.getAction();
+        if (!Intent.ACTION_VIEW.equals(action) && !Intent.ACTION_SEND.equals(action)) {
+            return;
+        }
+        if (!editorReady) {
+            opensBeforeEditor.addLast(intent);
+            return;
+        }
+        Uri uri;
+        try {
+            uri = Intent.ACTION_VIEW.equals(action) ? intent.getData()
+                : IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri.class);
+        } catch (RuntimeException error) {
+            showExternalOpenError();
+            return;
+        }
+        if (uri == null || !"content".equals(uri.getScheme())) {
+            showExternalOpenError();
+            return;
+        }
+        String fallback = "application/msword".equals(intent.getType()) ? "Document.doc" : "Document.docx";
+        documentWorker.execute(() -> {
+            try {
+                String name = documents.displayName(uri, fallback);
+                byte[] contents = documents.read(uri);
+                openExternalDocument(name, contents);
+            } catch (IOException | RuntimeException error) {
+                showExternalOpenError();
+            }
+        });
+    }
+
+    private void showExternalOpenError() {
+        runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed()) {
+                Toast.makeText(this, R.string.external_open_error, Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     public void resetKeyboard(long context, String prefix) {
@@ -121,6 +187,7 @@ public final class WordCraftActivity extends GameActivity {
     @Override
     protected void onDestroy() {
         pending = null;
+        opensBeforeEditor.clear();
         documentWorker.shutdown();
         super.onDestroy();
         detach();

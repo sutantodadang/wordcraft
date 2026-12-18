@@ -16,6 +16,8 @@ adb install -r apps/wordcraft-android/build/outputs/apk/debug/wordcraft-android-
 
 Open WordCraft from the tablet's app launcher. Use **File → Open → Browse** to choose a local `.docx`. Tap the page to type. Use **File → Save As → Browse** to create a copy in a location you choose. Open the saved copy to verify the edit. Repeat in portrait and landscape and with the keyboard attached and detached. Close the picker without choosing a file and verify the current document stays open.
 
+In Android's file manager, choose WordCraft under **Open with** or **Share** for a single `.docx` or `.doc` file. WordCraft opens the document alongside any work already open. Use **Save As** to save edits to a document received this way.
+
 Open and Save As use Android's system picker. After Save As, Save updates the selected file. Save also updates a document opened through the picker when its provider granted write access. Enable **AutoSave** to update that same file after edits. If there is no writable destination, the AutoSave switch asks where to save a copy first. When the file changes outside WordCraft, use Save As to keep your edits.
 
 The APK handles individual files up to 32 MiB. Choose the document again through the picker after restarting the app. Desktop self-update and path-based file actions such as folder picking are unavailable in this build.
@@ -31,6 +33,8 @@ rustup target add x86_64-linux-android
 gradle -p apps/wordcraft-android -PwordcraftAbi=x86_64 assembleDebug
 adb install -r apps/wordcraft-android/build/x86_64/outputs/apk/debug/wordcraft-android-debug.apk
 ```
+
+Run `python apps/wordcraft-android/tests/open_with.py` against the installed APK to check that Android offers WordCraft for both Word formats in **Open with** and **Share**, and leaves it off the list for unrelated types.
 
 The ARM64 Gradle build disables optimization for the JNI bridge crates and the Android app shell. This works around false pending-exception reports reproduced with JNI 0.22.4 on the Android 16 emulator while keeping the JNI ABI checks enabled.
 

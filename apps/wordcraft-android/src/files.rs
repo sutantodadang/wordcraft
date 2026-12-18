@@ -6,18 +6,20 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
 use craft::host::{FileError, Files, PendingPick, PickId, PickKind, PickRequest, Picked, Wake, WriteIntent};
+use craft::platform::open::IntakeSender;
 use jni::objects::{JByteArray, JObject, JString, JValue};
 use jni::{Env, JavaVM, jni_sig, jni_str, native_method};
 
-const MAX_FILE_BYTES: usize = 32 << 20;
-static NEXT_PICK: AtomicU64 = AtomicU64::new(1);
 use crate::activity::{Activity, lock};
 
+const MAX_FILE_BYTES: usize = 32 << 20;
+static NEXT_PICK: AtomicU64 = AtomicU64::new(1);
 static FILES: Mutex<Weak<AndroidFiles>> = Mutex::new(Weak::new());
 
 pub(crate) struct AndroidFiles {
     activity: Activity,
     wake: Wake,
+    intake: IntakeSender,
     picks: Mutex<HashMap<PickId, Pick>>,
 }
 
@@ -31,10 +33,17 @@ impl AndroidFiles {
         path.starts_with("android-documents") && path.components().count() == 3
     }
 
-    pub(crate) fn new(activity: Activity, wake: Wake) -> Arc<Self> {
-        let files = Arc::new(Self { activity, wake, picks: Mutex::new(HashMap::new()) });
+    pub(crate) fn new(activity: Activity, wake: Wake, intake: IntakeSender) -> Arc<Self> {
+        let files = Arc::new(Self { activity, wake, intake, picks: Mutex::new(HashMap::new()) });
         *lock(&FILES) = Arc::downgrade(&files);
         files
+    }
+
+    pub(crate) fn start_external_opens(&self) -> jni::errors::Result<()> {
+        JavaVM::singleton()?.attach_current_thread_for_scope(|env| {
+            env.call_method(self.activity.as_ref(), jni_str!("startExternalOpens"), jni_sig!(() -> void), &[])?;
+            Ok(())
+        })
     }
 
     fn start(&self, request: PickRequest, bytes: Option<&[u8]>) -> PickId {
@@ -182,5 +191,24 @@ fn document_result<'local>(
         _ => Picked::Failed(text.try_to_string(env)?),
     };
     files.complete(id, answer);
+    Ok(())
+}
+
+const _: jni::NativeMethod = native_method! {
+    java_type = ai.storyteller.wordcraft.WordCraftActivity,
+    extern fn open_external_document(name: JString, contents: [jbyte]),
+};
+fn open_external_document<'local>(
+    env: &mut Env<'local>,
+    activity: JObject<'local>,
+    name: JString<'local>,
+    contents: JByteArray<'local>,
+) -> jni::errors::Result<()> {
+    let files = lock(&FILES).upgrade();
+    if let Some(files) = files
+        && env.is_same_object(files.activity.as_ref(), &activity)?
+    {
+        files.intake.open_bytes(name.try_to_string(env)?, Arc::from(env.convert_byte_array(contents)?));
+    }
     Ok(())
 }

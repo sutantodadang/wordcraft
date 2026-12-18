@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use craft::host::{Host, Wake};
+use craft::platform::open::FileIntake;
 use craft::ui::{InstallSpec, shell::embed};
 use craft::window::system::NoWindows;
 use winit::platform::android::activity::AndroidApp;
@@ -29,21 +30,23 @@ pub(crate) fn run(android: AndroidApp) {
             let ctx = cc.egui_ctx.clone();
             let wake = Wake::new(move || ctx.request_repaint());
             let activity = activity::current().ok_or_else(|| std::io::Error::other("Android activity is unavailable"))?;
-            let files = AndroidFiles::new(activity.clone(), wake.clone());
+            let (intake, sender) = FileIntake::new(wake.clone());
+            let files = AndroidFiles::new(activity.clone(), wake.clone(), sender);
             // Feed Android events into the input pass before the shared runtime routes them.
             let keyboard_events = Keyboard::install(&cc.egui_ctx, activity, wake);
             let lang = i18n::Lang::from_pref("");
             let spec = InstallSpec::new(craft::host::target::ShellInfo::current(), Arc::new(NoWindows)).app_id("wordcraft");
             embed::install(&cc.egui_ctx, spec, &wordcraft_ui_egui::ui_fonts(lang)).map_err(|e| std::io::Error::other(format!("{e:?}")))?;
 
-            let host = Host::builder(wordcraft_ui_egui::APP).i18n(i18n::catalogs()).lang(lang.craft_lang()).files(files).build();
+            let host = Host::builder(wordcraft_ui_egui::APP).i18n(i18n::catalogs()).lang(lang.craft_lang()).files(files.clone()).build();
             let mut session = Session::new(wordcraft_engine::doc::Document::new());
             session.system_region = i18n::system_region();
-            let services = Services { host_document_path: Some(AndroidFiles::is_document_handle), ..Default::default() };
+            let services = Services { host_document_path: Some(AndroidFiles::is_document_handle), intake: Some(intake), ..Default::default() };
             let mut app = WordApp::new(session, services).with_host(Arc::new(host));
             let doc = app.session.normal_document();
             app.session.set_document(doc);
             app.start_screen();
+            files.start_external_opens()?;
             Ok(Box::new(AndroidShell { app, _keyboard_events: keyboard_events }))
         }),
     ) {
