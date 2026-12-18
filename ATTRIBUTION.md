@@ -8,6 +8,8 @@ The UI icons are SVG files in `crates/ui-egui/icons/`, one row each below. Gener
 
 The Android APK uses [AndroidX GameActivity](https://developer.android.com/jetpack/androidx/releases/games) and [AppCompat](https://developer.android.com/jetpack/androidx/releases/appcompat), both under Apache-2.0. Its Rust activity and Java bridge use [android-activity](https://crates.io/crates/android-activity/0.6.1) and [JNI](https://crates.io/crates/jni/0.22.4), both under MIT OR Apache-2.0. See `NOTICE`.
 
+The Android keyboard suite (`apps/wordcraft-android/tests/keyboard_e2e.py`) generates temporary DOCX fixtures from its own synthetic paragraphs and table cells. These fixtures are original work by WordCraft contributors, licensed under MIT OR Apache-2.0 like the script.
+
 | Asset | Author | Source | Licence | Notes |
 |---|---|---|---|---|
 | `egui` dependency: `epaint_default_fonts/fonts/egui-icons.ttf` | John Slegers (emoji-icon-font) | https://github.com/storytold/egui/blob/173cc7375d35dc5fbc5b5d0994fdf787f547c5d1/crates/epaint_default_fonts/fonts/egui-icons.txt; original https://github.com/jslegers/emoji-icon-font | MIT (full copyright and permission text in NOTICE) | Small egui special-icon subset; embedded by default_fonts, retained in FontDefinitions::default() |

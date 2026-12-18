@@ -4,6 +4,8 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
+import android.util.SparseBooleanArray;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.webkit.MimeTypeMap;
@@ -42,6 +44,7 @@ public final class WordCraftActivity extends GameActivity {
     private String keyboardPrefix = "";
     private boolean settingKeyboardState;
     private boolean receivedKeyboardState;
+    private boolean composing;
 
     private static final class Pick {
         final long id;
@@ -63,6 +66,56 @@ public final class WordCraftActivity extends GameActivity {
     private native void openExternalDocument(String name, byte[] contents);
     private native void keyboardReset(long context);
     private native void keyboardText(long context, String text, int composingStart, int composingEnd);
+
+    @Override
+    protected InputEnabledSurfaceView createSurfaceView() {
+        return new InputEnabledSurfaceView(this) {
+            private final SparseBooleanArray editorKeys = new SparseBooleanArray();
+
+            @Override
+            public boolean onKeyPreIme(int keyCode, KeyEvent event) {
+                // GameTextInput only knows the prefix at the caret. Let WordCraft navigate the document.
+                if (event.getAction() == KeyEvent.ACTION_DOWN
+                    && (editorKeys.get(keyCode) || (!composing && isEditorKey(keyCode, event)))
+                    && WordCraftActivity.this.onKeyDown(keyCode, event)) {
+                    editorKeys.put(keyCode, true);
+                    return true;
+                }
+                if (event.getAction() == KeyEvent.ACTION_UP && editorKeys.get(keyCode)) {
+                    editorKeys.delete(keyCode);
+                    return WordCraftActivity.this.onKeyUp(keyCode, event);
+                }
+                return super.onKeyPreIme(keyCode, event);
+            }
+
+            @Override
+            public void onWindowFocusChanged(boolean hasWindowFocus) {
+                super.onWindowFocusChanged(hasWindowFocus);
+                if (!hasWindowFocus) {
+                    editorKeys.clear();
+                }
+            }
+        };
+    }
+
+    private static boolean isEditorKey(int keyCode, KeyEvent event) {
+        if ((event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0) {
+            return false;
+        }
+        return switch (keyCode) {
+            case KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END,
+                KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN,
+                KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT,
+                KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT,
+                KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT,
+                KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_INSERT,
+                KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_FORWARD_DEL -> true;
+            default -> false;
+        };
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -158,6 +211,7 @@ public final class WordCraftActivity extends GameActivity {
 
     private void applyKeyboardPrefix() {
         settingKeyboardState = true;
+        composing = false;
         int cursor = keyboardPrefix.length();
         try {
             setTextInputState(new State(keyboardPrefix, cursor, cursor, -1, -1));
@@ -180,6 +234,7 @@ public final class WordCraftActivity extends GameActivity {
     public void stateChanged(State state, boolean dismissed) {
         if (!settingKeyboardState && keyboardContext != 0) {
             receivedKeyboardState = true;
+            composing = state.composingRegionStart >= 0 && state.composingRegionEnd > state.composingRegionStart;
             keyboardText(keyboardContext, state.text, state.composingRegionStart, state.composingRegionEnd);
         }
     }

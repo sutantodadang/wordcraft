@@ -1,6 +1,6 @@
 # WordCraft for Android tablets
 
-The Android app runs WordCraft's Rust document engine and egui editor in a native activity. The default build targets ARM64 tablets on Android 8.0 (API 26) or newer. It uses Android's file picker for local documents.
+The Android app runs WordCraft's Rust document engine and egui editor in a native activity. The default build targets ARM64 tablets on Android 8.0 (API 26) or newer. It uses Android's file picker for local documents and keeps copied document content in WordCraft's clipboard for the current app session.
 
 ## Build and install a debug APK
 
@@ -35,6 +35,14 @@ adb install -r apps/wordcraft-android/build/x86_64/outputs/apk/debug/wordcraft-a
 ```
 
 Run `python apps/wordcraft-android/tests/open_with.py` against the installed APK to check that Android offers WordCraft for both Word formats in **Open with** and **Share**, and leaves it off the list for unrelated types.
+
+Run the keyboard suite on a dedicated Android 16 Google APIs emulator in portrait at 1600 × 2560 and 320 dpi. Install the APK, leave Downloads available in Files, and run:
+
+```sh
+python apps/wordcraft-android/tests/keyboard_e2e.py --serial emulator-5554
+```
+
+The suite injects key events through Android's keyboard input source and commits composed text with Gboard. It opens a new fixture for each case and reads the resulting DOCX to verify selection, line and page navigation, deletion and key repeat, line breaks, undo and redo, clipboard and formatting shortcuts, function keys, Escape, and Save. Use `--case select-all` to run the Ctrl+A regression by itself.
 
 The ARM64 Gradle build disables optimization for the JNI bridge crates and the Android app shell. This works around false pending-exception reports reproduced with JNI 0.22.4 on the Android 16 emulator while keeping the JNI ABI checks enabled.
 

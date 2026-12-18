@@ -5,6 +5,8 @@ mod app;
 #[cfg(target_os = "android")]
 mod files;
 #[cfg(target_os = "android")]
+mod hardware_modifiers;
+#[cfg(target_os = "android")]
 mod keyboard;
 #[cfg(any(test, target_os = "android"))]
 mod text_delta;
